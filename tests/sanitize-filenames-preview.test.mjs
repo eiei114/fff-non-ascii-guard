@@ -4,17 +4,29 @@ import path from "node:path";
 import test from "node:test";
 import registerExtension from "../extensions/pi-fff-non-ascii-guard.ts";
 import { MAX_BLOCK_LIST } from "../lib/constants.ts";
+import { getNonAsciiEntries, invalidateNonAsciiCache } from "../lib/scan-cache.ts";
 
-function workspace(t) {
+function scratch(t, prefix) {
   // Pass a relative path to the scanner so host path names aren't part of the fixture.
   fs.mkdirSync(".tmp", { recursive: true });
-  const cwd = fs.mkdtempSync(path.join(".tmp", "fff-guard-preview-"));
+  const cwd = fs.mkdtempSync(path.join(".tmp", prefix));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  return cwd;
+}
+
+function workspace(t) {
+  const cwd = scratch(t, "fff-guard-preview-");
   fs.writeFileSync(path.join(cwd, "メモ.txt"), "original");
   return cwd;
 }
 
-async function sanitize(cwd, params = {}) {
+function cleanWorkspace(t) {
+  const cwd = scratch(t, "fff-guard-clean-");
+  fs.writeFileSync(path.join(cwd, "notes.txt"), "original");
+  return cwd;
+}
+
+function registeredTool(name) {
   const tools = new Map();
   registerExtension({
     on() {},
@@ -22,7 +34,15 @@ async function sanitize(cwd, params = {}) {
       tools.set(tool.name, tool);
     },
   });
-  return tools.get("sanitize_filenames").execute("sanitize", params, undefined, undefined, { cwd });
+  return tools.get(name);
+}
+
+async function sanitize(cwd, params = {}) {
+  return registeredTool("sanitize_filenames").execute("sanitize", params, undefined, undefined, { cwd });
+}
+
+async function listPaths(cwd) {
+  return registeredTool("list_non_ascii_paths").execute("list", {}, undefined, undefined, { cwd });
 }
 
 test("default mixed preview shows the file rename and manual directory work without changing either path", async (t) => {
@@ -88,4 +108,83 @@ test("file-only preview keeps destination conflict reporting and shows no manual
   assert.match(text, /\[existing destination\] non-ascii-file\.txt already exists/);
   assert.equal(details.conflicts[0].type, "existing_destination");
   assert.doesNotMatch(text, /rename manually|directory-related blocks/);
+});
+
+test("list_non_ascii_paths details carry the scan cost and cache counters with unchanged text", async (t) => {
+  const cwd = workspace(t);
+
+  // Prime the gate cache the way session_start (a real scan) and the next gated
+  // tool call (a TTL hit) would, without any wall-clock sleeping.
+  invalidateNonAsciiCache();
+  getNonAsciiEntries(cwd);
+  getNonAsciiEntries(cwd);
+
+  const { content: [{ text }], details } = await listPaths(cwd);
+
+  assert.deepEqual(Object.keys(details).sort(), [
+    "cacheHits",
+    "cacheMisses",
+    "count",
+    "dirs",
+    "entries",
+    "files",
+    "lastScanAt",
+    "lastScanMs",
+    "scanCount",
+  ]);
+  assert.equal(details.count, 1);
+  assert.equal(details.files, 1);
+  assert.equal(details.dirs, 0);
+  assert.deepEqual(details.entries.map((entry) => entry.relativePath), ["メモ.txt"]);
+  assert.equal(details.cacheMisses, 1);
+  assert.equal(details.cacheHits, 1);
+  assert.ok(details.scanCount >= 1);
+  assert.ok(details.lastScanMs >= 0);
+  assert.ok(details.lastScanAt > 0);
+  assert.equal(
+    text,
+    "1 non-ASCII path(s): 1 file(s), 0 dir(s).\n" +
+      "  - メモ.txt (file)\n\n" +
+      "Renamable files: sanitize_filenames. Non-empty non-ASCII dirs must be renamed manually.",
+  );
+});
+
+test("list_non_ascii_paths keeps the timing fields on the empty branch", async (t) => {
+  const cwd = cleanWorkspace(t);
+
+  invalidateNonAsciiCache();
+  getNonAsciiEntries(cwd);
+
+  const { content: [{ text }], details } = await listPaths(cwd);
+
+  assert.equal(text, "No non-ASCII paths found. All clear!");
+  assert.deepEqual(Object.keys(details).sort(), [
+    "cacheHits",
+    "cacheMisses",
+    "count",
+    "lastScanAt",
+    "lastScanMs",
+    "scanCount",
+  ]);
+  assert.equal(details.count, 0);
+  assert.equal(details.cacheMisses, 1);
+  assert.equal(details.cacheHits, 0);
+  assert.ok(details.scanCount >= 1);
+  assert.ok(details.lastScanMs >= 0);
+  assert.ok(details.lastScanAt > 0);
+});
+
+test("list_non_ascii_paths reports the pre-invalidation window, not its own fresh scan", async (t) => {
+  const cwd = workspace(t);
+
+  invalidateNonAsciiCache();
+  getNonAsciiEntries(cwd);
+  await listPaths(cwd);
+
+  // The tool invalidated the cache, so a second call starts from an empty window.
+  const { details } = await listPaths(cwd);
+  assert.equal(details.cacheHits, 0);
+  assert.equal(details.cacheMisses, 0);
+  assert.ok(details.scanCount >= 1);
+  assert.ok(details.lastScanMs >= 0);
 });

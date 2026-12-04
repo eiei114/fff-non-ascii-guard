@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.dirname(fileURLToPath(import.meta.url));
 const libRoot = path.join(root, "..", "lib");
 
-const { getNonAsciiEntries, invalidateNonAsciiCache } = await import(
+const { getNonAsciiEntries, invalidateNonAsciiCache, readScanCacheStats } = await import(
   pathToFileURL(path.join(libRoot, "scan-cache.ts")).href
 );
 const { SCAN_CACHE_TTL_MS } = await import(
@@ -233,6 +233,132 @@ test("fixture root is ASCII-only so the scan cannot report the workspace root", 
     const entries = getNonAsciiEntries(cwd, 10_000_000);
     assert.deepEqual(entries.map((e) => e.relativePath), [NON_ASCII_FILE]);
     assert.equal(entries.length, 1);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("readScanCacheStats exposes non-negative diagnostic fields as a frozen snapshot", () => {
+  const stats = readScanCacheStats();
+  assert.deepEqual(Object.keys(stats).sort(), [
+    "cacheHits",
+    "cacheMisses",
+    "lastScanAt",
+    "lastScanMs",
+    "scanCount",
+  ]);
+  for (const [field, value] of Object.entries(stats)) {
+    assert.equal(typeof value, "number", `${field} should be a number`);
+    assert.ok(Number.isFinite(value), `${field} should be finite`);
+    assert.ok(value >= 0, `${field} should never be negative`);
+  }
+  assert.ok(Object.isFrozen(stats));
+  assert.throws(() => {
+    stats.cacheHits = 999;
+  }, TypeError);
+});
+
+test("only a real scan advances the duration and the scan counters", () => {
+  const cwd = createWorkspace(NON_ASCII_FILE);
+  try {
+    // `beforeEach` invalidated the cache, so the hit/miss window starts empty
+    // while scanCount/lastScanMs may already carry history from earlier tests.
+    const before = readScanCacheStats();
+    assert.equal(before.cacheHits, 0);
+    assert.equal(before.cacheMisses, 0);
+
+    const start = 11_000_000;
+    getNonAsciiEntries(cwd, start);
+    const afterScan = readScanCacheStats();
+    assert.equal(afterScan.cacheMisses, 1);
+    assert.equal(afterScan.cacheHits, 0);
+    assert.equal(afterScan.scanCount, before.scanCount + 1);
+    assert.ok(afterScan.lastScanMs >= 0, "a real scan reports a non-negative duration");
+    assert.ok(afterScan.lastScanAt >= before.lastScanAt);
+
+    // Injected-`now` reads inside the TTL are hits: the recorded duration and
+    // scan history must not move, so a hit can never look like a scan.
+    getNonAsciiEntries(cwd, start + 1);
+    getNonAsciiEntries(cwd, start + 2);
+    const afterHits = readScanCacheStats();
+    assert.equal(afterHits.cacheHits, 2);
+    assert.equal(afterHits.cacheMisses, 1);
+    assert.equal(afterHits.scanCount, afterScan.scanCount);
+    assert.equal(afterHits.lastScanMs, afterScan.lastScanMs);
+    assert.equal(afterHits.lastScanAt, afterScan.lastScanAt);
+
+    // A TTL expiry is a real scan again.
+    getNonAsciiEntries(cwd, start + SCAN_CACHE_TTL_MS);
+    const afterExpiry = readScanCacheStats();
+    assert.equal(afterExpiry.cacheMisses, 2);
+    assert.equal(afterExpiry.cacheHits, 2);
+    assert.equal(afterExpiry.scanCount, afterScan.scanCount + 1);
+    assert.ok(afterExpiry.lastScanMs >= 0);
+    assert.ok(afterExpiry.lastScanAt >= afterScan.lastScanAt);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a cwd change counts as a cache miss, not a hit", () => {
+  const firstCwd = createWorkspace(NON_ASCII_FILE);
+  const secondCwd = createWorkspace(ASCII_FILE);
+  try {
+    const now = 12_000_000;
+    getNonAsciiEntries(firstCwd, now);
+    getNonAsciiEntries(firstCwd, now);
+    getNonAsciiEntries(secondCwd, now);
+
+    const stats = readScanCacheStats();
+    assert.equal(stats.cacheHits, 1);
+    assert.equal(stats.cacheMisses, 2);
+  } finally {
+    rmSync(firstCwd, { recursive: true, force: true });
+    rmSync(secondCwd, { recursive: true, force: true });
+  }
+});
+
+test("invalidateNonAsciiCache resets the hit/miss window and keeps the scan history", () => {
+  const cwd = createWorkspace(NON_ASCII_FILE);
+  try {
+    const now = 13_000_000;
+    getNonAsciiEntries(cwd, now);
+    getNonAsciiEntries(cwd, now + 1);
+
+    const before = readScanCacheStats();
+    assert.equal(before.cacheMisses, 1);
+    assert.equal(before.cacheHits, 1);
+
+    invalidateNonAsciiCache();
+    const after = readScanCacheStats();
+    assert.equal(after.cacheHits, 0);
+    assert.equal(after.cacheMisses, 0);
+    assert.equal(after.scanCount, before.scanCount);
+    assert.equal(after.lastScanMs, before.lastScanMs);
+    assert.equal(after.lastScanAt, before.lastScanAt);
+
+    // The fresh window counts the forced re-scan as a miss again.
+    getNonAsciiEntries(cwd, now);
+    assert.equal(readScanCacheStats().cacheMisses, 1);
+    assert.equal(readScanCacheStats().scanCount, before.scanCount + 1);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a stats snapshot stays fixed while later scans update the module state", () => {
+  const cwd = createWorkspace(NON_ASCII_FILE);
+  try {
+    const snapshot = readScanCacheStats();
+    getNonAsciiEntries(cwd, 14_000_000);
+    getNonAsciiEntries(cwd, 14_000_001);
+
+    assert.equal(snapshot.cacheHits, 0);
+    assert.equal(snapshot.cacheMisses, 0);
+    const live = readScanCacheStats();
+    assert.equal(live.cacheMisses, snapshot.cacheMisses + 1);
+    assert.equal(live.cacheHits, snapshot.cacheHits + 1);
+    assert.equal(live.scanCount, snapshot.scanCount + 1);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
