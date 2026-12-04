@@ -3,13 +3,15 @@
 [![Join dotfield.xyz on Discord](https://img.shields.io/badge/Join%20dotfield.xyz%20on%20Discord-5865F2?logo=discord&logoColor=white)](https://discord.gg/4945dXZVW5)
 
 [![CI](https://github.com/eiei114/pi-fff-non-ascii-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/eiei114/pi-fff-non-ascii-guard/actions/workflows/ci.yml)
+[![Publish](https://github.com/eiei114/pi-fff-non-ascii-guard/actions/workflows/publish.yml/badge.svg)](https://github.com/eiei114/pi-fff-non-ascii-guard/actions/workflows/publish.yml)
 [![npm version](https://img.shields.io/npm/v/pi-fff-non-ascii-guard)](https://www.npmjs.com/package/pi-fff-non-ascii-guard)
 [![npm downloads](https://img.shields.io/npm/dw/pi-fff-non-ascii-guard)](https://www.npmjs.com/package/pi-fff-non-ascii-guard)
 [![License: MIT](https://img.shields.io/github/license/eiei114/pi-fff-non-ascii-guard)](https://github.com/eiei114/pi-fff-non-ascii-guard/blob/main/LICENSE)
 ![Pi Package](https://img.shields.io/badge/Pi-Package-blue)
+[![Trusted Publishing](https://img.shields.io/badge/npm-Trusted%20Publishing-blue.svg)](#release)
 <a href="https://buymeacoffee.com/ekawano114m"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="217" height="60"></a>
 
-Pi extension that prevents `fff-core` panics caused by non-ASCII filenames.
+> Pi extension that prevents `fff-core` panics caused by non-ASCII filenames.
 
 See the [Roadmap](ROADMAP.md) for the maintenance direction and planned work.
 
@@ -203,34 +205,6 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting.
 - No environment variables or secrets read.
 - Only renames files within the current Pi workspace directory.
 - Skips hidden and internal directories (`.git`, `.obsidian`, `.pi`, `.claude`, `.scratch`, `node_modules`).
-
-## Real incidents
-
-This extension was created after Pi crashed while updating `.pi/monofold.yaml` in an Obsidian vault that contained Japanese PDF filenames.
-
-Another crash while editing `AGENTS.md` in a Roblox repo with Google Apps Script files:
-
-```text
-thread '<unnamed>' panicked at crates\fff-core\src\constraints.rs:73:13:
-byte index 44 is not a char boundary; it is inside 'な' (bytes 43..46) of
-`scripts\SpreadsheetToJson_wrapあり・nullなし.gs`
-```
-
-The fff tool gate blocks `grep`, `find_files`, and `fff_multi_grep` until those paths are renamed.
-
-Observed error:
-
-```text
-thread '<unnamed>' panicked at crates\fff-core\src\constraints.rs:73:13:
-byte index 65 is not a char boundary; it is inside 'イ' (bytes 63..66) of `2_Literature\2_Tools\Pi Coding Agent - 初心者向け比較ガイド - slides.pdf`
-```
-
-Both offending files were renamed to ASCII slugs:
-
-```text
-2_Literature/2_Tools/pi-coding-agent-beginner-guide-slides.pdf
-2_Literature/PKM/3x-zettelkasten-ai-serial-acceleration.pdf
-```
 
 ## Links
 
