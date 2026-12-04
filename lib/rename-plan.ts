@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { toAsciiSlug } from "./ascii-slug.ts";
-import { filterNonAsciiFiles, type NonAsciiEntry } from "./non-ascii-scan.ts";
+import { filterNonAsciiFiles, hasNonAscii, type NonAsciiEntry } from "./non-ascii-scan.ts";
 
 export interface PlannedRename {
   oldPath: string;
@@ -103,7 +103,11 @@ export function buildRenamePlan(
 
   for (const e of files) {
     const slug = toAsciiSlug(e.basename);
-    const baseName = slug + e.ext;
+    // Slug non-ASCII extensions too, keeping the leading dot, so the target
+    // is fully ASCII and the fff gate clears after apply. ASCII extensions
+    // stay verbatim (case included) for the Windows case-fold comparison.
+    const ext = hasNonAscii(e.ext) ? "." + toAsciiSlug(e.ext.slice(1)) : e.ext;
+    const baseName = slug + ext;
     const basePath = e.dir === "." ? baseName : e.dir + "/" + baseName;
     const key = targetKey(basePath);
     const group = baseTargets.get(key);

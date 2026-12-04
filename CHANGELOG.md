@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.25] - 2026-12-04
+
+### Fixed
+
+- `sanitize_filenames` now slugs non-ASCII extensions as well as stems, keeping
+  the leading dot, so a file like `設定.メモ` renames to a fully ASCII target in
+  one run and the fff gate clears. Previously the non-ASCII extension stayed in
+  place, the file remained flagged, and every re-run added another numeric
+  suffix. ASCII extensions (case included), interior periods, extensionless
+  names and dotfiles keep their existing behaviour.
+
 ## [0.1.24] - 2026-11-21
 
 ### Fixed

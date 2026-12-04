@@ -245,3 +245,41 @@ test("buildRenamePlan avoids existing on-disk targets", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("isRenamableFile flags an ASCII stem with a non-ASCII extension", () => {
+  const entry = {
+    relativePath: "config.メモ",
+    kind: "file",
+    dir: ".",
+    basename: "config",
+    ext: ".メモ",
+  };
+  assert.equal(isRenamableFile(entry), true);
+});
+
+test("applying a plan for a non-ASCII extension leaves nothing renamable", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-ext-clear-"));
+  try {
+    fs.writeFileSync(path.join(tmp, "設定.メモ"), "note");
+
+    const entries = scanNonAsciiPaths(tmp);
+    assert.equal(entries.length, 1);
+    assert.equal(isRenamableFile(entries[0]), true);
+
+    const plan = buildRenamePlan(entries, tmp);
+    assert.equal(plan.renames.length, 1);
+    const target = plan.renames[0].newPath;
+    assert.equal(hasNonAscii(target), false);
+    fs.renameSync(
+      path.join(tmp, plan.renames[0].oldPath),
+      path.join(tmp, target)
+    );
+
+    const after = scanNonAsciiPaths(tmp);
+    assert.deepEqual(after.filter(isRenamableFile), []);
+    assert.deepEqual(after, []);
+    assert.deepEqual(buildRenamePlan(scanNonAsciiPaths(tmp), tmp).renames, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
