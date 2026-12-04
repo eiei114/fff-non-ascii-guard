@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.27] - 2026-12-04
+
+### Changed
+
+- README badges now carry the trust signals the sibling Pi packages show: a
+  `Publish` workflow badge and an npm `Trusted Publishing` badge that links to
+  the `## Release` section, next to the existing CI, npm version, npm
+  downloads, License and Pi Package badges. The opening sentence became the
+  one-line pitch (`> ...`) under the badges, so npm and GitHub render the same
+  summary.
+- Dropped the `## Real incidents` section, its dated crash notes and the raw
+  internal vault paths. The `fff-core` byte-boundary panic that motivates the
+  extension stays documented in `## Problem`; `## Usage summary`,
+  `## Package contents` and `## Release` are unchanged.
+
 ## [0.1.26] - 2026-12-04
 
 ### Added
