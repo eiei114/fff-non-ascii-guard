@@ -77,6 +77,8 @@ The scan result is cached for 5 seconds, so after a manual directory rename the 
 
 Scans for files and directories whose paths contain non-ASCII characters. No parameters. It runs a fresh scan, so use it after applying file renames and manually renaming directories to check for remaining paths. Long results show a count and a truncated list.
 
+The tool's `details` also carry scan-cost diagnostics read from the gate's cache before that scan: `lastScanMs` (monotonic duration of the last real scan), `lastScanAt`, `scanCount`, and `cacheHits` / `cacheMisses` for the window since the last cache invalidation. They are single-process and in-memory only, so they let you judge whether the 5-second cache or the excluded directories need attention without adding tokens to any notification, prompt or block reason.
+
 ### `sanitize_filenames` tool
 
 | Parameter | Type    | Default | Description                     |

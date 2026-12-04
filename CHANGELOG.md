@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.26] - 2026-12-04
+
+### Added
+
+- `lib/scan-cache.ts` now measures every real scan with a monotonic clock
+  (`performance.now()`, not the injectable TTL `now`) and counts cache hits
+  and misses since the last `invalidateNonAsciiCache()`. The new read-only
+  `readScanCacheStats()` exposes `lastScanMs`, `lastScanAt`, `scanCount`,
+  `cacheHits` and `cacheMisses` so callers never reach the mutable module
+  state. The diagnostics are single-process only: nothing is written to disk
+  and no settings key was added.
+- `list_non_ascii_paths` reports those fields in `details` on both the empty
+  and the non-empty branch, so a maintainer can read the real startup scan
+  cost and cache hit rate from a tool call instead of guessing whether
+  `SCAN_CACHE_TTL_MS` or `EXCLUDE_DIRS` need attention. `count`, `files`,
+  `dirs` and `entries` keep their meaning, the tool text output is unchanged,
+  and gate behaviour (`notify`, the `before_agent_start` prompt, block
+  reasons, TTL handling and the block-warning collapse) is untouched.
+
 ## [0.1.25] - 2026-12-04
 
 ### Fixed

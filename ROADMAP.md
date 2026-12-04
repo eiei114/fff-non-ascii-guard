@@ -6,7 +6,7 @@
 >
 > **Constraints:** existing commands, tools, and main UX stay unless a compatibility fix is required. Secrets, publish, permissions, and production actions stay human-owned. Each seed is 30–90 minutes, independently verifiable, and carries a version-bump classification.
 
-Current package version: **0.1.25** — npm [`pi-fff-non-ascii-guard`](https://www.npmjs.com/package/pi-fff-non-ascii-guard). Prepared, not published. Merging does not release or publish; publication requires an explicit `release_authorized` dispatch into the protected `release` environment.
+Current package version: **0.1.26** — npm [`pi-fff-non-ascii-guard`](https://www.npmjs.com/package/pi-fff-non-ascii-guard). Prepared, not published. Merging does not release or publish; publication requires an explicit `release_authorized` dispatch into the protected `release` environment.
 
 ## What this extension does (shipped)
 
@@ -36,7 +36,7 @@ Make the panic-prevention guarantee robust as the surrounding tool surface evolv
 
 Keep the session-start scan cheap on large workspaces and reduce recurring token cost while non-ASCII paths exist.
 
-- Add startup scan timing instrumentation to guide optimization.
+- ~~Add startup scan timing instrumentation to guide optimization~~ **shipped** (0.1.26) — `lib/scan-cache.ts` times each real scan with a monotonic clock and counts cache hits/misses; `readScanCacheStats()` exposes them and `list_non_ascii_paths` reports them in `details`.
 - Reduce the recurring `before_agent_start` hint cost.
 
 ## Guard feature priorities (fff tool-gate coverage)
@@ -65,7 +65,7 @@ The smoke tests in `tests/` cover slug conversion, collision disambiguation, and
 ## Performance / speed roadmap
 
 - `lib/scan-cache.ts` memoizes the non-ASCII scan and re-validates it every 5 seconds (`SCAN_CACHE_TTL_MS`), so the gate bounds scan cost while still noticing manual renames.
-- Month 3 adds timing instrumentation around `session_start` scan and cache reads, then evaluates incremental/ignored-path widening if the numbers justify it.
+- Month 3 shipped timing instrumentation around the cached scan (`readScanCacheStats()`, surfaced in `list_non_ascii_paths` `details`); incremental/ignored-path widening is evaluated only if those numbers justify it.
 
 ## Candidate maintenance seeds
 
@@ -76,19 +76,19 @@ Thin, independently verifiable work items (30–90 min) derived from the phases 
 | 03 | Pin GitHub Actions to commit SHAs | M1 public quality | none | — | ✅ shipped |
 | 04 | Add `version:check` CI gate | M1 public quality | none | — | ✅ shipped |
 | 05 | Harden fff tool gate against tool-name drift | M2 stabilization | patch | — | ✅ shipped |
-| 06 | Add startup scan timing instrumentation | M3 speed | patch | — | ✅ |
+| 06 | Add startup scan timing instrumentation | M3 speed | patch | — | ✅ shipped |
 | 07 | Auto-rename non-ASCII directories (with reference updates) | later (feature) | minor | — | ⛔ HITL |
 
 Suggested order: M1 (03, 04) → M2 (05) → M3 (06). 07 is a feature that needs a design decision (collision handling and cross-file reference updates) before implementation starts.
 
 ## pi-extension-template compliance checklist
 
-Status as of **0.1.25**. Baseline: [`pi-extension-template/Docs/pi-extension-oss-rules.md`](https://github.com/eiei114/pi-extension-template).
+Status as of **0.1.26**. Baseline: [`pi-extension-template/Docs/pi-extension-oss-rules.md`](https://github.com/eiei114/pi-extension-template).
 
 | Area | Status | Notes |
 |---|---|---|
 | README (minimal-docs policy, badges) | ✅ | Restructured in 0.1.2; the five current badges cover CI, npm version, npm downloads, License, and Pi Package. |
-| CHANGELOG (Keep a Changelog) | ✅ | Maintained through 0.1.25. |
+| CHANGELOG (Keep a Changelog) | ✅ | Maintained through 0.1.26. |
 | LICENSE (MIT) | ✅ | Present. |
 | SECURITY.md | ✅ | Added in 0.1.6, linked from README. |
 | `package.json` minimum (`files`, `pi.extensions`, metadata) | ✅ | `files` ships README, ROADMAP, CHANGELOG, LICENSE, SECURITY, `extensions`, `lib`. |

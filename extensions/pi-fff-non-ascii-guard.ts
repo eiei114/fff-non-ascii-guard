@@ -16,7 +16,7 @@ import {
   isRenamableFile,
   scanNonAsciiPaths,
 } from "../lib/non-ascii-scan.ts";
-import { getNonAsciiEntries, invalidateNonAsciiCache } from "../lib/scan-cache.ts";
+import { getNonAsciiEntries, invalidateNonAsciiCache, readScanCacheStats } from "../lib/scan-cache.ts";
 
 function notifyNonAscii(ctx: ExtensionContext) {
   const entries = getNonAsciiEntries(ctx.cwd);
@@ -83,13 +83,18 @@ export default function (pi: ExtensionAPI) {
     parameters: Type.Object({}),
 
     async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
+      // Read the diagnostics before invalidating: they describe the gate's scan
+      // cost and cache hit rate for the session so far, which this tool's own
+      // invalidation would otherwise zero out. Maintainer-facing only, so they
+      // stay in `details` and never reach notify, prompt or block text.
+      const scanCache = readScanCacheStats();
       invalidateNonAsciiCache();
       const entries = scanNonAsciiPaths(ctx.cwd);
 
       if (entries.length === 0) {
         return {
           content: [{ type: "text", text: "No non-ASCII paths found. All clear!" }],
-          details: { count: 0 },
+          details: { count: 0, ...scanCache },
         };
       }
 
@@ -110,7 +115,7 @@ export default function (pi: ExtensionAPI) {
               "\n\nRenamable files: sanitize_filenames. Non-empty non-ASCII dirs must be renamed manually.",
           },
         ],
-        details: { count: entries.length, files, dirs, entries },
+        details: { count: entries.length, files, dirs, entries, ...scanCache },
       };
     },
   });
