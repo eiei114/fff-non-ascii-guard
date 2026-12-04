@@ -124,7 +124,7 @@ If two files would collide after slug conversion, or if the first-choice destina
 
 Apply mode reports completed file renames and any errors. Even if all file renames succeed, fff stays blocked while non-ASCII directories remain. In the example, rename `資料` to an ASCII name such as `docs` manually (choose a name that isn't already in use), then call `list_non_ascii_paths` to verify that no non-ASCII paths remain. If only directories were listed in the preview, skip apply and go straight to the manual renames and verification.
 
-Slugs are built by lowercasing the basename, collapsing separator runs into `-`, and dropping non-ASCII characters. Accented Latin letters are transliterated first (`Café résumé.md` → `cafe-resume.md`), and NFC/NFD spellings of the same name produce the same slug. Names that keep no ASCII character (pure Japanese, for example) fall back to `non-ascii-file`.
+Slugs are built by lowercasing the basename, collapsing separator runs into `-`, and dropping non-ASCII characters. Accented Latin letters are transliterated first (`Café résumé.md` → `cafe-resume.md`), and NFC/NFD spellings of the same name produce the same slug. Names that keep no ASCII character (pure Japanese, for example) fall back to `non-ascii-file`. A non-ASCII extension is slugged the same way while keeping its leading dot (`設定.メモ` → `non-ascii-file.non-ascii-file`), so a single apply leaves a fully ASCII path and the fff gate clears. ASCII extensions stay verbatim, case included (`.gz`, `.MD`, `.Md`).
 
 ## Package contents
 
