@@ -111,21 +111,53 @@ test("only Windows groups planned targets that differ by ASCII extension case", 
   assertWindowsCaseCollision([".md", ".MD", ".Md"]);
 });
 
-test("only Windows groups planned targets with uppercase and lowercase sigma extensions", () => {
-  assertWindowsCaseCollision([".σ", ".Σ"]);
+test("non-ASCII sigma extensions slug to one ASCII extension and get suffixes", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-sigma-ext-"));
+  try {
+    const entries = [
+      fileEntry("メモ.σ", ".", "メモ", ".σ"),
+      fileEntry("ノート.Σ", ".", "ノート", ".Σ"),
+    ];
+    for (const platform of ["win32", "linux"]) {
+      const plan = buildRenamePlan(entries, tmp, platform);
+      assert.deepEqual(plan.renames.map((r) => r.newPath), [
+        "non-ascii-file.non-ascii-file",
+        "non-ascii-file-2.non-ascii-file",
+      ]);
+      assert.deepEqual(plan.conflicts, [
+        {
+          type: "slug_collision",
+          targetPath: "non-ascii-file.non-ascii-file",
+          sourcePaths: ["ノート.Σ", "メモ.σ"],
+        },
+      ]);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
-test("Windows comparison does not expand a single extension character", () => {
+test("NFKD-decomposable extensions slug to ASCII before comparison", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-case-expansion-"));
   try {
-    const plan = buildRenamePlan([
+    const entries = [
       fileEntry("メモ.İ", ".", "メモ", ".İ"),
       fileEntry("ノート.i\u0307", ".", "ノート", ".i\u0307"),
-    ], tmp, "win32");
-
-    assert.deepEqual(plan.conflicts, []);
-    assert.deepEqual(new Set(plan.renames.map((r) => r.newPath)),
-      new Set(["non-ascii-file.İ", "non-ascii-file.i\u0307"]));
+    ];
+    for (const platform of ["win32", "linux"]) {
+      const plan = buildRenamePlan(entries, tmp, platform);
+      assert.deepEqual(plan.renames.map((r) => r.newPath), [
+        "non-ascii-file.i",
+        "non-ascii-file-2.i",
+      ]);
+      assert.deepEqual(plan.conflicts, [
+        {
+          type: "slug_collision",
+          targetPath: "non-ascii-file.i",
+          sourcePaths: ["ノート.i\u0307", "メモ.İ"],
+        },
+      ]);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -213,6 +245,55 @@ test("reserved Windows device targets with multiple dots suffix before the first
     assert.match(report, /cön\.backup\.txt -> con-2\.backup\.txt/);
     assert.deepEqual(fs.readdirSync(tmp), ["cön.backup.txt"]);
     assert.deepEqual(plan.existingDestinations, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("non-ASCII extension is slugged with a leading dot and clears the scan", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-non-ascii-ext-"));
+  try {
+    fs.writeFileSync(path.join(tmp, "設定.メモ"), "note");
+
+    const plan = buildRenamePlan(scanNonAsciiPaths(tmp), tmp);
+    assert.equal(plan.renames.length, 1);
+    assert.equal(plan.renames[0].oldPath, "設定.メモ");
+    assert.equal(plan.renames[0].newPath, "non-ascii-file.non-ascii-file");
+    assert.match(plan.renames[0].newPath, /^[\x20-\x7E]+$/);
+
+    fs.renameSync(
+      path.join(tmp, plan.renames[0].oldPath),
+      path.join(tmp, plan.renames[0].newPath)
+    );
+    assert.deepEqual(scanNonAsciiPaths(tmp), []);
+    assert.deepEqual(buildRenamePlan(scanNonAsciiPaths(tmp), tmp).renames, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("slugged extensions keep interior periods, ASCII extensions and extensionless names", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-ext-shapes-"));
+  try {
+    const plan = buildRenamePlan([
+      fileEntry("メモ.tar.gz", ".", "メモ.tar", ".gz"),
+      fileEntry("メモ.tar.メモ", ".", "メモ.tar", ".メモ"),
+      fileEntry("メモ.txt", ".", "メモ", ".txt"),
+      fileEntry("設定", ".", "設定", ""),
+      fileEntry(".café", ".", ".café", ""),
+    ], tmp);
+
+    assert.deepEqual(plan.conflicts, []);
+    assert.deepEqual(
+      Object.fromEntries(plan.renames.map((r) => [r.oldPath, r.newPath])),
+      {
+        "メモ.tar.gz": ".tar.gz",
+        "メモ.tar.メモ": ".tar.non-ascii-file",
+        "メモ.txt": "non-ascii-file.txt",
+        "設定": "non-ascii-file",
+        ".café": ".cafe",
+      }
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
