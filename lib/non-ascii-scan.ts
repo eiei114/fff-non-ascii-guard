@@ -103,11 +103,15 @@ export function scanNonAsciiPaths(cwd: string): NonAsciiEntry[] {
           : entry.name;
         if (flagged) record(childRelativeDir, "directory");
         walk(path.join(dir, entry.name), childRelativeDir, flagged);
-      } else if (flagged && entry.isFile()) {
+      } else if (flagged) {
         const relativePath = relativeDir
           ? `${relativeDir}/${entry.name}`
           : entry.name;
-        record(relativePath, "file");
+        // Symlinks and other non-regular entries are recorded without
+        // following the link. Report them as directory-like (not renamable)
+        // so sanitize_filenames leaves them to the manual-rename path
+        // instead of proposing a rename that would replace the link.
+        record(relativePath, entry.isFile() ? "file" : "directory");
       }
     }
   }
