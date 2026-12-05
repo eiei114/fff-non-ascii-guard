@@ -23,6 +23,9 @@ const { toAsciiSlug } = await import(
 const { buildRenamePlan } = await import(
   pathToFileURL(path.join(libRoot, "rename-plan.ts")).href
 );
+const { EXCLUDE_DIRS } = await import(
+  pathToFileURL(path.join(libRoot, "constants.ts")).href
+);
 
 test("hasNonAscii detects multibyte characters", () => {
   assert.equal(hasNonAscii("hello.gs"), false);
@@ -392,6 +395,124 @@ test("scanNonAsciiPaths does not list an ASCII-named link inside a non-ASCII dir
       !paths.includes("日本語/alias.txt"),
       "an ASCII-named link is never listed: renaming it would not clear the block"
     );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// The walk skips a fixed set of dependency and tooling directories
+// (EXCLUDE_DIRS in lib/constants.ts). These fixtures pin that branch: without
+// the `EXCLUDE_DIRS.has(entry.name)` guard, list_non_ascii_paths starts
+// reporting paths inside node_modules/ or .git/ - files the user does not own
+// and must not rename - so the fff gate stays blocked behind a
+// sanitize_filenames hint that cannot clear it. Like the symlink fixtures
+// above they need an ASCII-only fixture root, otherwise scanNonAsciiPaths
+// flags the workspace root as "." and an empty-scan assertion is meaningless.
+// The excluded names are created as ordinary directories: no case depends on
+// a real git repository or on the CI platform.
+const excludeScratchRoot = path.join(
+  root,
+  "..",
+  ".tmp",
+  "non-ascii-scan-exclude-fixtures"
+);
+
+function excludeWorkspace(prefix) {
+  if (hasNonAscii(excludeScratchRoot.split(path.sep).join("/"))) {
+    throw new Error(
+      `exclusion fixtures require an ASCII-only path; ${excludeScratchRoot} contains non-ASCII characters`
+    );
+  }
+  fs.mkdirSync(excludeScratchRoot, { recursive: true });
+  return fs.mkdtempSync(path.join(excludeScratchRoot, prefix));
+}
+
+test("scanNonAsciiPaths walks no directory named in EXCLUDE_DIRS", () => {
+  const tmp = excludeWorkspace("fff-guard-exclude-names-");
+  try {
+    // Iterating the set keeps a newly added exclusion name covered.
+    for (const name of EXCLUDE_DIRS) {
+      const excluded = path.join(tmp, name);
+      fs.mkdirSync(excluded, { recursive: true });
+      fs.writeFileSync(path.join(excluded, "日本語.txt"), "fixture\n");
+    }
+
+    // Nothing outside the excluded directories exists, so an unguarded walk
+    // would report one non-ASCII file per excluded name.
+    assert.deepEqual(scanNonAsciiPaths(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths skips an excluded directory nested in the tree", () => {
+  const tmp = excludeWorkspace("fff-guard-exclude-nested-");
+  try {
+    fs.mkdirSync(path.join(tmp, "node_modules", "pkg"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, "node_modules", "pkg", "日本語.txt"),
+      "fixture\n"
+    );
+    fs.mkdirSync(path.join(tmp, "node_modules", "日本語"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, "node_modules", "日本語", "readme.txt"),
+      "ok"
+    );
+    fs.writeFileSync(path.join(tmp, "日本語.txt"), "fixture\n");
+
+    const paths = scanNonAsciiPaths(tmp).map((e) => e.relativePath);
+    assert.deepEqual(paths, ["日本語.txt"], "only the owned file is reported");
+    assert.ok(
+      !paths.some((p) => p.startsWith("node_modules")),
+      "no path inside the excluded directory may be reported"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths excludes by entry name, not as a global stop", () => {
+  const tmp = excludeWorkspace("fff-guard-exclude-entry-name-");
+  try {
+    // An excluded name inside a non-ASCII directory: the outer segment stays
+    // the actionable finding, the dependency file below it is not walked.
+    fs.mkdirSync(path.join(tmp, "日本語", "node_modules"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, "日本語", "node_modules", "日本語.txt"),
+      "fixture\n"
+    );
+    // An excluded name inside an ASCII directory must not stop the walk of its
+    // siblings.
+    fs.mkdirSync(path.join(tmp, "src", "node_modules"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, "src", "node_modules", "日本語.txt"),
+      "fixture\n"
+    );
+    fs.writeFileSync(path.join(tmp, "src", "日本語.txt"), "fixture\n");
+
+    assert.deepEqual(
+      scanNonAsciiPaths(tmp)
+        .map((e) => e.relativePath)
+        .sort(),
+      ["src/日本語.txt", "日本語"].sort()
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths stays silent for an ASCII-only excluded directory", () => {
+  const tmp = excludeWorkspace("fff-guard-exclude-ascii-");
+  try {
+    for (const name of EXCLUDE_DIRS) {
+      fs.mkdirSync(path.join(tmp, name, "pkg"), { recursive: true });
+      fs.writeFileSync(path.join(tmp, name, "ascii.txt"), "fixture\n");
+      fs.writeFileSync(path.join(tmp, name, "pkg", "ascii.txt"), "fixture\n");
+    }
+
+    // `node_modules/ascii.txt` and friends never appear, so an ASCII-only tree
+    // under an excluded name yields an empty scan.
+    assert.deepEqual(scanNonAsciiPaths(tmp), []);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
