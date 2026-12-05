@@ -107,11 +107,18 @@ export function scanNonAsciiPaths(cwd: string): NonAsciiEntry[] {
         const relativePath = relativeDir
           ? `${relativeDir}/${entry.name}`
           : entry.name;
-        // Symlinks and other non-regular entries are recorded without
-        // following the link. Report them as directory-like (not renamable)
-        // so sanitize_filenames leaves them to the manual-rename path
-        // instead of proposing a rename that would replace the link.
-        record(relativePath, entry.isFile() ? "file" : "directory");
+        if (entry.isFile()) {
+          record(relativePath, "file");
+        } else if (hasNonAscii(entry.name)) {
+          // Symlinks and other non-regular entries are recorded without
+          // following the link. Report them as directory-like (not renamable)
+          // so sanitize_filenames leaves them to the manual-rename path
+          // instead of proposing a rename that would replace the link.
+          // Only an entry whose own name is non-ASCII is recorded: renaming
+          // an ASCII-named link would not clear the block anyway, so listing
+          // it under a non-ASCII subtree would only add noise.
+          record(relativePath, "directory");
+        }
       }
     }
   }

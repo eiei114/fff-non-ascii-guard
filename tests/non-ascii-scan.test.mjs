@@ -357,3 +357,23 @@ test("scanNonAsciiPaths does not report ASCII-named symlinks themselves", (t) =>
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("scanNonAsciiPaths does not list an ASCII-named link inside a non-ASCII directory", (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-symlink-nested-"));
+  try {
+    const realDir = path.join(tmp, "日本語");
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(path.join(realDir, "readme.txt"), "ok");
+    if (!symlinkOrSkip(t, "readme.txt", path.join(realDir, "alias.txt"))) return;
+
+    const paths = scanNonAsciiPaths(tmp).map((e) => e.relativePath);
+    assert.ok(paths.includes("日本語"), "non-ASCII directory still reported");
+    assert.ok(paths.includes("日本語/readme.txt"), "regular file under it still reported");
+    assert.ok(
+      !paths.includes("日本語/alias.txt"),
+      "an ASCII-named link is never listed: renaming it would not clear the block"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
