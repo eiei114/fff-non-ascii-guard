@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.28] - 2026-12-05
+
+### Fixed
+
+- `scanNonAsciiPaths` now records symlinks (and other non-directory, non-regular
+  entries) whose own name contains non-ASCII characters. Previously
+  `Dirent.isFile()` skipped them, so a symlink like `リンク.txt` left the fff
+  gate reporting the workspace clear while a non-ASCII path still existed.
+  Links are never followed: a symlink to a non-ASCII directory is reported but
+  not walked, and an ASCII-named link to a non-ASCII target stays unreported.
+  Non-regular entries are reported as directory-like (`kind: "directory"`) and
+  only when their own name is non-ASCII, so `sanitize_filenames` leaves them to
+  the existing manual-rename path instead of proposing a rename that would
+  replace the link.
+
 ## [0.1.27] - 2026-12-04
 
 ### Changed

@@ -66,7 +66,7 @@ pi install git:github.com/eiei114/pi-fff-non-ascii-guard
 2. Start a Pi session in a workspace that may contain non-ASCII filenames.
 3. If non-ASCII filenames are detected, Pi shows a warning with the file list.
 4. Ask the LLM to call `sanitize_filenames` with `dryRun: true`. Look for **Directory paths to rename manually** below the file plan, or a standalone manual-rename list if there are no renamable files.
-5. If there is a file plan, call `sanitize_filenames` with `dryRun: false` to apply it. This renames files only; non-ASCII directories still block fff and must be renamed to ASCII names manually, even if they are empty.
+5. If there is a file plan, call `sanitize_filenames` with `dryRun: false` to apply it. This renames files only; non-ASCII directories and symlinks still block fff and must be renamed to ASCII names manually, even if the directories are empty.
 6. Call `list_non_ascii_paths` to rescan. When it reports `No non-ASCII paths found. All clear!`, known fff tools and unknown `fff_*` tools can be used again.
 
 While non-ASCII paths exist, Pi blocks known fff search tools and unknown `fff_*` tools, returning a fix hint instead of crashing. The prefix guard is intentionally conservative so newly added fff tools cannot bypass the protection.
@@ -117,6 +117,8 @@ Applying this file plan will not clear directory-related blocks.
 ```
 
 If there are no renamable files but directories remain, the tool reports `No renamable non-ASCII files.` and lists directory paths to rename manually instead of showing a file plan.
+
+Symlinks and other non-regular entries with non-ASCII names are reported in that same manual section: links are never followed, so a rename would replace the link rather than the file it points at. Rename them yourself with `mv`/`git mv`, which keeps the link, and expect an ASCII-named link to a non-ASCII target to stay unreported.
 
 If two files would collide after slug conversion, or if the first-choice destination already exists on disk, the conflict preview flags the risk before you run apply mode. The current behavior is to auto-suffix planned destinations (`-2`, `-3`, …) so the batch can proceed without manual renaming. Future collision-policy work may tune those suffix rules; for now, treat the preview as the source of truth and manually rename files first if the proposed suffixes are not what you want.
 

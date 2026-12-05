@@ -283,3 +283,116 @@ test("applying a plan for a non-ASCII extension leaves nothing renamable", () =>
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+function symlinkOrSkip(t, target, linkPath, type = "file") {
+  try {
+    fs.symlinkSync(target, linkPath, type);
+    return true;
+  } catch (err) {
+    t.skip(`symlinks unavailable on this platform: ${err.message}`);
+    return false;
+  }
+}
+
+// These fixtures assert that ASCII-named entries stay unreported, so they need a
+// workspace whose root and ancestors are ASCII-only: `scanNonAsciiPaths` flags
+// the root itself (".") when the cwd path is non-ASCII, which would make every
+// child flagged. os.tmpdir() is non-ASCII on some machines (Windows profiles with
+// non-ASCII user names), so build the fixtures under the repo's ASCII-only
+// `.tmp/` scratch dir like tests/scan-cache.test.mjs does, and fail loudly if it
+// is not ASCII instead of producing a confusing assertion mismatch.
+const symlinkScratchRoot = path.join(root, "..", ".tmp", "non-ascii-scan-symlink-fixtures");
+
+function symlinkWorkspace(t, name) {
+  if (hasNonAscii(symlinkScratchRoot.split(path.sep).join("/"))) {
+    throw new Error(
+      `symlink fixtures require an ASCII-only path; ${symlinkScratchRoot} contains non-ASCII characters`
+    );
+  }
+  fs.mkdirSync(symlinkScratchRoot, { recursive: true });
+  return fs.mkdtempSync(path.join(symlinkScratchRoot, name));
+}
+
+test("scanNonAsciiPaths records a non-ASCII symlink name without following it", (t) => {
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-name-");
+  try {
+    fs.writeFileSync(path.join(tmp, "target.txt"), "ok");
+    if (!symlinkOrSkip(t, "target.txt", path.join(tmp, "リンク.txt"))) return;
+
+    const entries = scanNonAsciiPaths(tmp);
+    const link = entries.find((e) => e.relativePath === "リンク.txt");
+    assert.ok(link, "expected non-ASCII symlink name to be reported");
+    // Directory-like on purpose: sanitize_filenames must not replace the link.
+    assert.equal(link.kind, "directory");
+    assert.equal(isRenamableFile(link), false);
+    assert.deepEqual(buildRenamePlan(entries, tmp).renames, []);
+    assert.ok(!entries.some((e) => e.relativePath === "target.txt"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths does not walk a symlink to a non-ASCII directory", (t) => {
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-dir-");
+  try {
+    const realDir = path.join(tmp, "日本語");
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(path.join(realDir, "readme.txt"), "ok");
+    if (!symlinkOrSkip(t, "日本語", path.join(tmp, "リンク"), "dir")) return;
+
+    const entries = scanNonAsciiPaths(tmp);
+    const paths = entries.map((e) => e.relativePath);
+    const link = entries.find((e) => e.relativePath === "リンク");
+    assert.ok(link, "expected non-ASCII directory symlink to be reported");
+    assert.equal(link.kind, "directory");
+    assert.ok(paths.includes("日本語"), "real directory still reported");
+    assert.ok(paths.includes("日本語/readme.txt"), "target files reported via the real path");
+    assert.ok(
+      !paths.includes("リンク/readme.txt"),
+      "target files must not be recorded through the link"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths does not report ASCII-named symlinks themselves", (t) => {
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-ascii-");
+  try {
+    fs.writeFileSync(path.join(tmp, "ノート.txt"), "note");
+    const realDir = path.join(tmp, "日本語");
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(path.join(realDir, "readme.txt"), "ok");
+    if (!symlinkOrSkip(t, "ノート.txt", path.join(tmp, "alias.txt"))) return;
+    if (!symlinkOrSkip(t, "日本語", path.join(tmp, "alias-dir"), "dir")) return;
+
+    const paths = scanNonAsciiPaths(tmp).map((e) => e.relativePath);
+    assert.ok(paths.includes("ノート.txt"), "real non-ASCII file still reported");
+    assert.ok(paths.includes("日本語/readme.txt"));
+    assert.ok(!paths.includes("alias.txt"), "ASCII link to a non-ASCII file stays unreported");
+    assert.ok(!paths.includes("alias-dir"), "ASCII link name is not flagged");
+    assert.ok(!paths.includes("alias-dir/readme.txt"), "ASCII directory link is not walked");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scanNonAsciiPaths does not list an ASCII-named link inside a non-ASCII directory", (t) => {
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-nested-");
+  try {
+    const realDir = path.join(tmp, "日本語");
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(path.join(realDir, "readme.txt"), "ok");
+    if (!symlinkOrSkip(t, "readme.txt", path.join(realDir, "alias.txt"))) return;
+
+    const paths = scanNonAsciiPaths(tmp).map((e) => e.relativePath);
+    assert.ok(paths.includes("日本語"), "non-ASCII directory still reported");
+    assert.ok(paths.includes("日本語/readme.txt"), "regular file under it still reported");
+    assert.ok(
+      !paths.includes("日本語/alias.txt"),
+      "an ASCII-named link is never listed: renaming it would not clear the block"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
