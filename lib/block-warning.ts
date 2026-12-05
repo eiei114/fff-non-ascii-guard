@@ -2,12 +2,40 @@ import {
   classifyFffToolGate,
   formatBlockedFffTools,
   MAX_DETAILED_EXAMPLES,
+  SCAN_CACHE_TTL_MS,
   type FffToolGate,
 } from "./constants.ts";
-import { formatEntryList, type NonAsciiEntry } from "./non-ascii-scan.ts";
+import {
+  countNonAsciiByKind,
+  formatEntryList,
+  type NonAsciiEntry,
+} from "./non-ascii-scan.ts";
 
 export const REMEDIATION_HINT =
   "Fix: list_non_ascii_paths / sanitize_filenames(dryRun=true)";
+
+/**
+ * scanNonAsciiPaths records the workspace root itself as "." (directory) when
+ * the cwd path is non-ASCII. No in-repo rename can clear that state.
+ */
+export function hasNonAsciiRoot(entries: NonAsciiEntry[]): boolean {
+  return entries.some((e) => e.relativePath === "." && e.kind === "directory");
+}
+
+/**
+ * Pick a remediation hint that matches what is actually blocking, so the user
+ * and the model are never sent to sanitize_filenames for a state it cannot fix.
+ */
+export function remediationHint(entries: NonAsciiEntry[]): string {
+  if (hasNonAsciiRoot(entries)) {
+    return "Fix: move checkout to an ASCII path (renames cannot help)";
+  }
+  const { files, dirs } = countNonAsciiByKind(entries);
+  if (files === 0 && dirs > 0) {
+    return `Fix: rename directories manually; gate re-scans in ${SCAN_CACHE_TTL_MS}ms`;
+  }
+  return REMEDIATION_HINT;
+}
 
 let lastPathSetKey: string | null = null;
 let detailedShownForKey: string | null = null;
@@ -31,7 +59,7 @@ export function formatDetailedBlockReason(
   return (
     `Blocked ${toolName}: ${entries.length} non-ASCII path(s) in workspace (fff-core may panic on UTF-8 byte boundaries).\n` +
     formatEntryList(entries, MAX_DETAILED_EXAMPLES) +
-    `\n\n${REMEDIATION_HINT}`
+    `\n\n${remediationHint(entries)}`
   );
 }
 
@@ -45,7 +73,7 @@ export function formatCompactBlockReason(
     : "";
   return (
     `Blocked ${toolName}${prefixNote}: ${entries.length} non-ASCII path(s) still block ${formatBlockedFffTools()}. ` +
-    REMEDIATION_HINT
+    remediationHint(entries)
   );
 }
 
@@ -67,7 +95,7 @@ export function formatBlockedToolReason(
       return (
         `Blocked ${toolName}: unknown fff_* tool conservatively blocked while ` +
         `${entries.length} non-ASCII path(s) remain (fff-core may panic on UTF-8 byte boundaries).\n` +
-        `${formatEntryList(entries, MAX_DETAILED_EXAMPLES)}\n\n${REMEDIATION_HINT}`
+        `${formatEntryList(entries, MAX_DETAILED_EXAMPLES)}\n\n${remediationHint(entries)}`
       );
     }
     return formatDetailedBlockReason(toolName, entries);

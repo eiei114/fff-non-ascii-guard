@@ -2,11 +2,12 @@
 import { Type } from "typebox";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { formatBlockedToolReason } from "../lib/block-warning.ts";
+import { formatBlockedToolReason, hasNonAsciiRoot } from "../lib/block-warning.ts";
 import {
   classifyFffToolGate,
   formatBlockedFffTools,
   MAX_BLOCK_LIST,
+  SCAN_CACHE_TTL_MS,
 } from "../lib/constants.ts";
 import { buildRenamePlan, formatRenamePlanReport } from "../lib/rename-plan.ts";
 import {
@@ -15,12 +16,30 @@ import {
   formatEntryList,
   isRenamableFile,
   scanNonAsciiPaths,
+  type NonAsciiEntry,
 } from "../lib/non-ascii-scan.ts";
 import { getNonAsciiEntries, invalidateNonAsciiCache, readScanCacheStats } from "../lib/scan-cache.ts";
+
+/** What has to happen before the fff gate clears, matching the blocking state. */
+function guardedUntilClause(entries: NonAsciiEntry[]): string {
+  if (hasNonAsciiRoot(entries)) {
+    return "the checkout moves to an ASCII path (sanitize_filenames cannot fix a non-ASCII workspace root)";
+  }
+  if (countNonAsciiByKind(entries).files === 0) {
+    return `the non-ASCII directories are renamed manually (sanitize_filenames only renames files; the gate re-scans within ${SCAN_CACHE_TTL_MS}ms)`;
+  }
+  return "sanitize_filenames fixes renamable files";
+}
 
 function notifyNonAscii(ctx: ExtensionContext) {
   const entries = getNonAsciiEntries(ctx.cwd);
   if (entries.length === 0) return;
+
+  const llmHint = hasNonAsciiRoot(entries)
+    ? "the workspace root path is non-ASCII; move the checkout to an ASCII path (sanitize_filenames cannot help)."
+    : countNonAsciiByKind(entries).files === 0
+      ? "only non-ASCII directories remain; ask the user to rename them manually (sanitize_filenames only renames files)."
+      : "call sanitize_filenames to rename files.";
 
   ctx.ui.notify(
     "Warning: " +
@@ -29,7 +48,8 @@ function notifyNonAscii(ctx: ExtensionContext) {
       formatBlockedFffTools() +
       ") and unknown fff_* tools are guarded until paths are ASCII-safe.\n" +
       formatEntryList(entries, MAX_BLOCK_LIST) +
-      "\n\nLLM: call sanitize_filenames to rename files.",
+      "\n\nLLM: " +
+      llmHint,
     "warning"
   );
 }
@@ -57,7 +77,9 @@ export default function (pi: ExtensionAPI) {
         dirCount +
         " dir(s)). Known fff tools (" +
         formatBlockedFffTools() +
-        ") and unknown fff_* tools are guarded until sanitize_filenames fixes renamable files. Do not retry blocked fff searches.",
+        ") and unknown fff_* tools are guarded until " +
+        guardedUntilClause(entries) +
+        ". Do not retry blocked fff searches.",
     };
   });
 

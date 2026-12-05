@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.29] - 2026-12-05
+
+### Fixed
+
+- fff block reasons, the startup notification and the `before_agent_start`
+  prompt now build their remediation hint from the blocking entries instead of
+  always pointing at `sanitize_filenames`. When only non-ASCII directories
+  remain, the text names the manual directory rename and notes the gate
+  re-scans within `SCAN_CACHE_TTL_MS`; when the workspace root path itself is
+  non-ASCII, it says the checkout must move to an ASCII path because no
+  in-repo rename can clear the block. Workspaces with renamable files keep the
+  existing `sanitize_filenames(dryRun=true)` hint, and collapsed repeat block
+  lines stay a single short line.
+
 ## [0.1.28] - 2026-12-05
 
 ### Fixed
