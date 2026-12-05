@@ -294,8 +294,27 @@ function symlinkOrSkip(t, target, linkPath, type = "file") {
   }
 }
 
+// These fixtures assert that ASCII-named entries stay unreported, so they need a
+// workspace whose root and ancestors are ASCII-only: `scanNonAsciiPaths` flags
+// the root itself (".") when the cwd path is non-ASCII, which would make every
+// child flagged. os.tmpdir() is non-ASCII on some machines (Windows profiles with
+// non-ASCII user names), so build the fixtures under the repo's ASCII-only
+// `.tmp/` scratch dir like tests/scan-cache.test.mjs does, and fail loudly if it
+// is not ASCII instead of producing a confusing assertion mismatch.
+const symlinkScratchRoot = path.join(root, "..", ".tmp", "non-ascii-scan-symlink-fixtures");
+
+function symlinkWorkspace(t, name) {
+  if (hasNonAscii(symlinkScratchRoot.split(path.sep).join("/"))) {
+    throw new Error(
+      `symlink fixtures require an ASCII-only path; ${symlinkScratchRoot} contains non-ASCII characters`
+    );
+  }
+  fs.mkdirSync(symlinkScratchRoot, { recursive: true });
+  return fs.mkdtempSync(path.join(symlinkScratchRoot, name));
+}
+
 test("scanNonAsciiPaths records a non-ASCII symlink name without following it", (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-symlink-name-"));
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-name-");
   try {
     fs.writeFileSync(path.join(tmp, "target.txt"), "ok");
     if (!symlinkOrSkip(t, "target.txt", path.join(tmp, "リンク.txt"))) return;
@@ -314,7 +333,7 @@ test("scanNonAsciiPaths records a non-ASCII symlink name without following it", 
 });
 
 test("scanNonAsciiPaths does not walk a symlink to a non-ASCII directory", (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-symlink-dir-"));
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-dir-");
   try {
     const realDir = path.join(tmp, "日本語");
     fs.mkdirSync(realDir);
@@ -338,7 +357,7 @@ test("scanNonAsciiPaths does not walk a symlink to a non-ASCII directory", (t) =
 });
 
 test("scanNonAsciiPaths does not report ASCII-named symlinks themselves", (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-symlink-ascii-"));
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-ascii-");
   try {
     fs.writeFileSync(path.join(tmp, "ノート.txt"), "note");
     const realDir = path.join(tmp, "日本語");
@@ -359,7 +378,7 @@ test("scanNonAsciiPaths does not report ASCII-named symlinks themselves", (t) =>
 });
 
 test("scanNonAsciiPaths does not list an ASCII-named link inside a non-ASCII directory", (t) => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-symlink-nested-"));
+  const tmp = symlinkWorkspace(t, "fff-guard-symlink-nested-");
   try {
     const realDir = path.join(tmp, "日本語");
     fs.mkdirSync(realDir);
