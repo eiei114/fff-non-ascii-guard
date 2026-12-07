@@ -71,13 +71,16 @@ dry-run.
 
 The committed report `docs/verification/pi-sdk-smoke.json` verifies the
 `1.5.0` wave: it is the curated full-evidence capture, recorded on a `win32`
-host, from when `1.5.0` was the pinned wave. CI re-runs the same harness
-against the currently pinned host on every push and pull request (Ubuntu and
-Windows), so the current wave stays verified even though the curated capture
-predates it. Version drift cannot pass silently: `scripts/pi-sdk-smoke.mjs`
-fails unless the `package.json` pins and the installed SDK versions both match
-the wave the harness expects, and `tests/pi-sdk-smoke-contract.test.mjs` pins
-the harness's frozen SDK version list, its `pi-sdk-behavior-v2` verification
-contract, and the per-case behavioral assertions the report is generated
-from, so `npm test` fails when any of them changes without a deliberate test
-update.
+host, from when `1.5.0` was the pinned wave. CI runs the same harness and
+`npm test` on pushes to `main` and on pull requests targeting `main` (Ubuntu
+and Windows), so the current wave stays verified even though the curated
+capture predates it. Two guards cover different things.
+`scripts/pi-sdk-smoke.mjs` fails unless both the `package.json`
+`devDependencies` pins and the installed SDK packages equal the `1.7.0` wave
+the harness expects, so a pin or an install that drifts from that wave fails
+the run. `tests/pi-sdk-smoke-contract.test.mjs` pins the harness's frozen SDK
+version list, its `pi-sdk-behavior-v2` verification contract, and selected
+behavioral outcomes for its fixtures; those values and that coverage fail
+`npm test` when they change without the test following. The frozen list still
+records the report's `1.5.0` wave and is not compared with the `1.7.0` pins,
+so a wave move updates it deliberately.
