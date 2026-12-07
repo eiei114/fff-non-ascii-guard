@@ -45,7 +45,10 @@ function readLog(agentDir) {
 
 // A filename with invalid UTF-8 bytes: the scanner sees U+FFFD, but
 // renameSync on that decoded name fails with ENOENT, giving a real
-// per-file apply error without mocking fs.
+// per-file apply error without mocking fs. POSIX-only: Windows filesystems
+// cannot hold such raw byte names.
+const posixOnly = process.platform === "win32" ? "invalid UTF-8 filenames are POSIX-only" : false;
+
 function writeInvalidUtf8File(cwd) {
   fs.writeFileSync(path.join(cwd, "bad.tmp"), "broken");
   fs.renameSync(path.join(cwd, "bad.tmp"), Buffer.concat([
@@ -97,7 +100,7 @@ test("dry run writes no mapping file and creates no directory", async (t) => {
   assert.ok(!fs.existsSync(path.join(agentDir, "fff-non-ascii-guard")));
 });
 
-test("a failed rename records nothing while successful ones in the same batch are recorded", async (t) => {
+test("a failed rename records nothing while successful ones in the same batch are recorded", { skip: posixOnly }, async (t) => {
   const { cwd, agentDir } = scratch(t, "fff-rename-log-partial-");
   writeInvalidUtf8File(cwd);
   fs.writeFileSync(path.join(cwd, "メモ.txt"), "ok");
@@ -118,7 +121,7 @@ test("a failed rename records nothing while successful ones in the same batch ar
   assert.ok(text.includes(renameLogPath(agentDir)));
 });
 
-test("a batch with no successful rename writes no mapping file", async (t) => {
+test("a batch with no successful rename writes no mapping file", { skip: posixOnly }, async (t) => {
   const { cwd, agentDir } = scratch(t, "fff-rename-log-all-fail-");
   writeInvalidUtf8File(cwd);
 
