@@ -1,4 +1,5 @@
 ﻿import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -10,6 +11,12 @@ import {
   SCAN_CACHE_TTL_MS,
 } from "../lib/constants.ts";
 import { buildRenamePlan, formatRenamePlanReport } from "../lib/rename-plan.ts";
+import {
+  appendRenameLog,
+  readRenameLog,
+  renameLogPath,
+  type RenameLogEntry,
+} from "../lib/rename-log.ts";
 import {
   countNonAsciiByKind,
   filterNonAsciiDirectories,
@@ -113,10 +120,18 @@ export default function (pi: ExtensionAPI) {
       invalidateNonAsciiCache();
       const entries = scanNonAsciiPaths(ctx.cwd);
 
+      // Recorded old names stay maintainer-facing in `details`; the user-facing
+      // text is unchanged, including when no mappings exist yet.
+      const recordedRenames = readRenameLog(getAgentDir());
+      const renameLog =
+        recordedRenames.length > 0
+          ? { path: renameLogPath(getAgentDir()), entries: recordedRenames }
+          : undefined;
+
       if (entries.length === 0) {
         return {
           content: [{ type: "text", text: "No non-ASCII paths found. All clear!" }],
-          details: { count: 0, ...scanCache },
+          details: { count: 0, ...scanCache, ...(renameLog ? { renameLog } : {}) },
         };
       }
 
@@ -137,7 +152,7 @@ export default function (pi: ExtensionAPI) {
               "\n\nRenamable files: sanitize_filenames. Non-empty non-ASCII dirs must be renamed manually.",
           },
         ],
-        details: { count: entries.length, files, dirs, entries, ...scanCache },
+        details: { count: entries.length, files, dirs, entries, ...scanCache, ...(renameLog ? { renameLog } : {}) },
       };
     },
   });
@@ -246,6 +261,27 @@ export default function (pi: ExtensionAPI) {
       const errors = results.filter((r) => r.status === "error");
       const remaining = getNonAsciiEntries(ctx.cwd);
 
+      // Record only successful renames, in plan order, in the package-owned
+      // mapping file under the agent config dir. Best-effort: a write failure
+      // is reported in text and details, never thrown.
+      let renameLog:
+        | { path: string; entries: RenameLogEntry[]; recorded: number; error?: string }
+        | undefined;
+      if (ok.length > 0) {
+        const logEntries: RenameLogEntry[] = ok.map((r) => ({
+          oldPath: path.resolve(ctx.cwd, r.oldPath),
+          newPath: path.resolve(ctx.cwd, r.newPath),
+          renamedAt: new Date().toISOString(),
+        }));
+        const appended = appendRenameLog(getAgentDir(), logEntries);
+        renameLog = {
+          path: appended.path,
+          entries: logEntries,
+          recorded: appended.recorded,
+          ...(appended.error !== undefined ? { error: appended.error } : {}),
+        };
+      }
+
       let text = "Renamed " + ok.length + " file(s).";
       if (errors.length > 0) {
         text +=
@@ -263,6 +299,12 @@ export default function (pi: ExtensionAPI) {
       } else {
         text += "\n\nAll paths ASCII-safe. " + formatBlockedFffTools() + " unblocked.";
       }
+      if (renameLog) {
+        text +=
+          renameLog.error !== undefined
+            ? "\n\nCould not record original names in " + renameLog.path + ": " + renameLog.error
+            : "\n\nOriginal names recorded in " + renameLog.path + " (" + renameLog.recorded + " entries).";
+      }
 
       return {
         content: [{ type: "text", text }],
@@ -271,6 +313,7 @@ export default function (pi: ExtensionAPI) {
           errors: errors.length,
           remaining: remaining.length,
           results,
+          ...(renameLog ? { renameLog } : {}),
         },
       };
     },
