@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- `sanitize_filenames` now records every successful rename in a package-owned
+  mapping file, `<Pi agent config dir>/fff-non-ascii-guard/renames.json`
+  (default `~/.pi/agent/fff-non-ascii-guard/renames.json`), so original
+  filenames — including fully Japanese names that all slug to the
+  `non-ascii-file` fallback — stay recoverable. Each entry stores the absolute
+  `oldPath`, `newPath` and an ISO `renamedAt`, appended newest last and capped
+  at the 1000 most recent entries (`lib/rename-log.ts`). Dry runs write
+  nothing, failed renames record nothing, and a mapping write failure is
+  reported in the result text and `details.renameLog` instead of failing the
+  applied renames. The apply result text names the mapping file, and
+  `list_non_ascii_paths` exposes the recorded mappings in
+  `details.renameLog` with its user-facing text unchanged.
+
 ## [0.1.29] - 2026-12-05
 
 ### Fixed

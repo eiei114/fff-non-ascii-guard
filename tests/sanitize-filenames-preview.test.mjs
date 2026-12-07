@@ -10,7 +10,17 @@ function scratch(t, prefix) {
   // Pass a relative path to the scanner so host path names aren't part of the fixture.
   fs.mkdirSync(".tmp", { recursive: true });
   const cwd = fs.mkdtempSync(path.join(".tmp", prefix));
-  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  // Isolate the rename log too: apply writes under the agent config dir, and
+  // list_non_ascii_paths reports it, so tests must not touch the real one.
+  const agentDir = fs.mkdtempSync(path.join(".tmp", "fff-guard-agent-"));
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+  t.after(() => {
+    fs.rmSync(cwd, { recursive: true, force: true });
+    fs.rmSync(agentDir, { recursive: true, force: true });
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  });
   return cwd;
 }
 

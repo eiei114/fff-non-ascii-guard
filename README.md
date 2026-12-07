@@ -130,6 +130,8 @@ If two files would collide after slug conversion, or if the first-choice destina
 
 Apply mode reports completed file renames and any errors. Even if all file renames succeed, fff stays blocked while non-ASCII directories remain. In the example, rename `資料` to an ASCII name such as `docs` manually (choose a name that isn't already in use), then call `list_non_ascii_paths` to verify that no non-ASCII paths remain. If only directories were listed in the preview, skip apply and go straight to the manual renames and verification.
 
+**Recovering original names:** every successful rename is recorded in a package-owned mapping file, `<Pi agent config dir>/fff-non-ascii-guard/renames.json` (by default `~/.pi/agent/fff-non-ascii-guard/renames.json`; the Pi SDK's agent-dir setting, e.g. `--agent-dir` / `PI_CODING_AGENT_DIR`, moves it with the rest of the agent config). Each entry stores the absolute `oldPath`, `newPath` and an ISO `renamedAt` timestamp, appended newest last and capped at the 1000 most recent entries. The mapping file is never written inside your documents; dry runs write nothing, failed renames record nothing, and a failure to write the mapping is reported in the tool result instead of failing the rename. The apply result text names the mapping file and its `details.renameLog` carries the entries; `list_non_ascii_paths` also exposes the recorded mappings in `details.renameLog` (its user-facing text is unchanged). This matters most for fully Japanese names, which all slug to the `non-ascii-file` fallback: the mapping file is where you can look up what each renamed file used to be called.
+
 Slugs are built by lowercasing the basename, collapsing separator runs into `-`, and dropping non-ASCII characters. Accented Latin letters are transliterated first (`Café résumé.md` → `cafe-resume.md`), and NFC/NFD spellings of the same name produce the same slug. Names that keep no ASCII character (pure Japanese, for example) fall back to `non-ascii-file`. A non-ASCII extension is slugged the same way while keeping its leading dot (`設定.メモ` → `non-ascii-file.non-ascii-file`), so a single apply leaves a fully ASCII path and the fff gate clears. ASCII extensions stay verbatim, case included (`.gz`, `.MD`, `.Md`).
 
 ## Package contents
@@ -152,6 +154,7 @@ pi-fff-non-ascii-guard/
 │   ├── block-warning.ts
 │   ├── constants.ts
 │   ├── non-ascii-scan.ts
+│   ├── rename-log.ts
 │   ├── rename-plan.ts
 │   └── scan-cache.ts
 └── package.json
@@ -204,8 +207,9 @@ gh workflow run auto-release.yml --ref main -f release_authorized=true
 See [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 - No network requests.
-- No environment variables or secrets read.
+- No secrets read. The only environment lookup is the Pi SDK's agent config dir resolution (`PI_CODING_AGENT_DIR`), used to locate the rename mapping file.
 - Only renames files within the current Pi workspace directory.
+- Records original filenames in `<Pi agent config dir>/fff-non-ascii-guard/renames.json`, outside your documents (see [Usage summary](#usage-summary)).
 - Skips hidden and internal directories (`.git`, `.obsidian`, `.pi`, `.claude`, `.scratch`, `node_modules`).
 
 ## Links
