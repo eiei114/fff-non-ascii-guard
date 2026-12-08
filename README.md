@@ -71,6 +71,8 @@ pi install git:github.com/eiei114/pi-fff-non-ascii-guard
 
 While non-ASCII paths exist, Pi blocks known fff search tools and unknown `fff_*` tools, returning a fix hint instead of crashing. The prefix guard is intentionally conservative so newly added fff tools cannot bypass the protection.
 
+The system-prompt hint is progressive: the first agent start of a session appends the full paragraph (path counts, the guarded tool list, and what has to happen before the gate clears), and every later start appends only a one-line `Still blocked: N non-ASCII path(s); …` reminder while the count and the blocking category stay the same. A changed count or category, a clean scan, or a new session brings the full hint back.
+
 The scan result is cached for 5 seconds, so after a manual directory rename the gate re-scans and unblocks within that window — no session restart needed.
 
 ## Usage summary

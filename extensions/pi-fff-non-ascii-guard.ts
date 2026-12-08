@@ -27,16 +27,35 @@ import {
 } from "../lib/non-ascii-scan.ts";
 import { getNonAsciiEntries, invalidateNonAsciiCache, readScanCacheStats } from "../lib/scan-cache.ts";
 
+/** Which fix clears the fff gate: the workspace root, directories, or files. */
+type BlockingCategory = "root" | "dirs" | "files";
+
+function blockingCategory(entries: NonAsciiEntry[]): BlockingCategory {
+  if (hasNonAsciiRoot(entries)) return "root";
+  if (countNonAsciiByKind(entries).files === 0) return "dirs";
+  return "files";
+}
+
 /** What has to happen before the fff gate clears, matching the blocking state. */
 function guardedUntilClause(entries: NonAsciiEntry[]): string {
-  if (hasNonAsciiRoot(entries)) {
-    return "the checkout moves to an ASCII path (sanitize_filenames cannot fix a non-ASCII workspace root)";
+  switch (blockingCategory(entries)) {
+    case "root":
+      return "the checkout moves to an ASCII path (sanitize_filenames cannot fix a non-ASCII workspace root)";
+    case "dirs":
+      return `the non-ASCII directories are renamed manually (sanitize_filenames only renames files; the gate re-scans within ${SCAN_CACHE_TTL_MS}ms)`;
+    case "files":
+      return "sanitize_filenames fixes renamable files";
   }
-  if (countNonAsciiByKind(entries).files === 0) {
-    return `the non-ASCII directories are renamed manually (sanitize_filenames only renames files; the gate re-scans within ${SCAN_CACHE_TTL_MS}ms)`;
-  }
-  return "sanitize_filenames fixes renamable files";
 }
+
+/**
+ * `before_agent_start` fires on every agent start, so a workspace that stays
+ * blocked in the same way would re-inject the identical paragraph for no new
+ * information. Remember the last blocking state and collapse the repeat to one
+ * line. `session_start` clears it, and so does a clean scan, so the next
+ * blocking state a session sees always starts with the full hint.
+ */
+let lastHintState: string | null = null;
 
 function notifyNonAscii(ctx: ExtensionContext) {
   const entries = getNonAsciiEntries(ctx.cwd);
@@ -63,13 +82,33 @@ function notifyNonAscii(ctx: ExtensionContext) {
 
 export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
+    lastHintState = null;
     invalidateNonAsciiCache();
     notifyNonAscii(ctx);
   });
 
   pi.on("before_agent_start", async (_event, ctx) => {
     const entries = getNonAsciiEntries(ctx.cwd);
-    if (entries.length === 0) return;
+    if (entries.length === 0) {
+      lastHintState = null;
+      return;
+    }
+
+    const hintState = `${ctx.cwd}\0${blockingCategory(entries)}\0${entries.length}`;
+    const unchanged = hintState === lastHintState;
+    lastHintState = hintState;
+
+    if (unchanged) {
+      return {
+        systemPrompt:
+          _event.systemPrompt +
+          "\n\n[pi-fff-non-ascii-guard] Still blocked: " +
+          entries.length +
+          " non-ASCII path(s); " +
+          guardedUntilClause(entries) +
+          ". Do not retry blocked fff searches.",
+      };
+    }
 
     const { files: fileCount, dirs: dirCount } = countNonAsciiByKind(entries);
 
