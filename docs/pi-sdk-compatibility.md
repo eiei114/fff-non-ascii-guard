@@ -7,7 +7,7 @@ Pi SDK wave pinned in `package.json` `devDependencies`:
 - `@earendil-works/pi-ai`: `1.8.0`
 - `@earendil-works/pi-coding-agent`: `1.8.0`
 - `@earendil-works/pi-tui`: `1.8.0`
-- `typebox`: `1.4.7`
+- `typebox`: `1.4.8`
 
 The package keeps its existing wildcard peer ranges for
 `@earendil-works/pi-coding-agent` and `typebox`. Exact versions are
