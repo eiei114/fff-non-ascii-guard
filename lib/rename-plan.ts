@@ -34,15 +34,32 @@ export interface RenamePlan {
   conflicts: RenamePlanConflict[];
 }
 
+/**
+ * How many numeric suffixes a target may collect before the plan refuses to
+ * guess: `-2` through the highest suffix named in the exhaustion error. The
+ * loop and that error message share this one number.
+ */
+export const MAX_SUFFIX_ATTEMPTS = 9_998;
+
+/** First suffix tried when the slug target itself is taken. */
+const FIRST_SUFFIX = 2;
+
+/** Highest suffix the search reaches, derived from the bound above. */
+const HIGHEST_SUFFIX = FIRST_SUFFIX + MAX_SUFFIX_ATTEMPTS - 1;
+
+/** Filesystem probe, injectable so tests can occupy the whole suffix range. */
+export type ExistsSync = (absolutePath: string) => boolean;
+
 function isTargetTaken(
   relPath: string,
   used: Set<string>,
   cwd: string,
-  targetKey: (target: string) => string
+  targetKey: (target: string) => string,
+  existsSync: ExistsSync
 ): boolean {
   if (isWindowsReservedDeviceTarget(relPath)) return true;
   if (used.has(targetKey(relPath))) return true;
-  return fs.existsSync(path.resolve(cwd, relPath));
+  return existsSync(path.resolve(cwd, relPath));
 }
 
 function isWindowsReservedDeviceTarget(relPath: string): boolean {
@@ -67,14 +84,22 @@ function disambiguateTarget(
   basePath: string,
   used: Set<string>,
   cwd: string,
-  targetKey: (target: string) => string
+  targetKey: (target: string) => string,
+  existsSync: ExistsSync,
+  sourceCount: number
 ): string {
-  if (!isTargetTaken(basePath, used, cwd, targetKey)) return basePath;
-  for (let n = 2; n < 10_000; n++) {
-    const candidate = addNumericSuffix(basePath, n);
-    if (!isTargetTaken(candidate, used, cwd, targetKey)) return candidate;
+  if (!isTargetTaken(basePath, used, cwd, targetKey, existsSync)) return basePath;
+  for (let attempt = 0; attempt < MAX_SUFFIX_ATTEMPTS; attempt++) {
+    const candidate = addNumericSuffix(basePath, FIRST_SUFFIX + attempt);
+    if (!isTargetTaken(candidate, used, cwd, targetKey, existsSync)) return candidate;
   }
-  throw new Error(`Could not disambiguate target path: ${basePath}`);
+  throw new Error(
+    `Could not disambiguate target path: ${basePath}. ` +
+      `Tried suffixes -${FIRST_SUFFIX} through -${HIGHEST_SUFFIX} ` +
+      `(${MAX_SUFFIX_ATTEMPTS} attempts) for ${sourceCount} source file(s) ` +
+      `that share this slug target. Rename or move some of those files so they ` +
+      `no longer share one ASCII target, then retry.`
+  );
 }
 
 function windowsTargetKey(target: string): string {
@@ -89,7 +114,8 @@ function windowsTargetKey(target: string): string {
 export function buildRenamePlan(
   entries: NonAsciiEntry[],
   cwd: string,
-  platform = process.platform
+  platform = process.platform,
+  existsSync: ExistsSync = fs.existsSync
 ): RenamePlan {
   const files = filterNonAsciiFiles(entries).sort((a, b) =>
     a.relativePath.localeCompare(b.relativePath)
@@ -101,7 +127,7 @@ export function buildRenamePlan(
   const renames: PlannedRename[] = [];
   const usedTargets = new Set<string>();
 
-  for (const e of files) {
+  const planned = files.map((e) => {
     const slug = toAsciiSlug(e.basename);
     // Slug non-ASCII extensions too, keeping the leading dot, so the target
     // is fully ASCII and the fff gate clears after apply. ASCII extensions
@@ -109,7 +135,17 @@ export function buildRenamePlan(
     const ext = hasNonAscii(e.ext) ? "." + toAsciiSlug(e.ext.slice(1)) : e.ext;
     const baseName = slug + ext;
     const basePath = e.dir === "." ? baseName : e.dir + "/" + baseName;
-    const key = targetKey(basePath);
+    return { entry: e, basePath, key: targetKey(basePath) };
+  });
+
+  // Count every source that wants each slug target before planning, so an
+  // exhausted suffix search can report how many files share the target.
+  const sourceCounts = new Map<string, number>();
+  for (const { key } of planned) {
+    sourceCounts.set(key, (sourceCounts.get(key) ?? 0) + 1);
+  }
+
+  for (const { entry: e, basePath, key } of planned) {
     const group = baseTargets.get(key);
     if (group) {
       group[1].push(e.relativePath);
@@ -117,7 +153,14 @@ export function buildRenamePlan(
       baseTargets.set(key, [basePath, [e.relativePath]]);
     }
 
-    const newPath = disambiguateTarget(basePath, usedTargets, cwd, targetKey);
+    const newPath = disambiguateTarget(
+      basePath,
+      usedTargets,
+      cwd,
+      targetKey,
+      existsSync,
+      sourceCounts.get(key) ?? 1
+    );
     usedTargets.add(targetKey(newPath));
     renames.push({
       oldPath: e.relativePath,
@@ -132,7 +175,7 @@ export function buildRenamePlan(
     .filter(
       ([targetPath]) =>
         !isWindowsReservedDeviceTarget(targetPath) &&
-        fs.existsSync(path.resolve(cwd, targetPath))
+        existsSync(path.resolve(cwd, targetPath))
     )
     .map(([targetPath, sourcePaths]) => ({ targetPath, sourcePaths }));
   const conflicts: RenamePlanConflict[] = [

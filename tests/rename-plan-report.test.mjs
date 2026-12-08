@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const { buildRenamePlan, formatRenamePlanReport } = await import(
+const { buildRenamePlan, formatRenamePlanReport, MAX_SUFFIX_ATTEMPTS } = await import(
   pathToFileURL(path.join(root, "..", "lib", "rename-plan.ts")).href
 );
 const { scanNonAsciiPaths } = await import(
@@ -294,6 +294,93 @@ test("slugged extensions keep interior periods, ASCII extensions and extensionle
         ".café": ".cafe",
       }
     );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("an exhausted suffix range fails with the shared bound and the sharing source count", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-suffix-exhausted-"));
+  try {
+    const entries = ["メモ.txt", "ノート.txt"].map((name) =>
+      fileEntry(name, ".", path.basename(name, ".txt"), ".txt")
+    );
+    let probes = 0;
+    const everyTargetOccupied = () => {
+      probes += 1;
+      return true;
+    };
+
+    assert.throws(
+      () => buildRenamePlan(entries, tmp, process.platform, everyTargetOccupied),
+      (error) => {
+        assert.ok(error instanceof Error);
+        const highestSuffix = MAX_SUFFIX_ATTEMPTS + 1;
+        assert.match(
+          error.message,
+          /^Could not disambiguate target path: non-ascii-file\.txt\. Tried suffixes -2 through /
+        );
+        assert.ok(
+          error.message.includes(`Tried suffixes -2 through -${highestSuffix} `),
+          `error should name the highest suffix tried (-${highestSuffix}): ${error.message}`
+        );
+        assert.ok(
+          error.message.includes(`(${MAX_SUFFIX_ATTEMPTS} attempts)`),
+          `error should name how many suffixes were tried: ${error.message}`
+        );
+        assert.match(error.message, /for 2 source file\(s\) that share this slug target/);
+        return true;
+      }
+    );
+
+    // One probe for the slug target itself, then one per suffix and no more.
+    assert.equal(probes, MAX_SUFFIX_ATTEMPTS + 1);
+    // The plan builder throws before returning, so the workspace stays untouched.
+    assert.deepEqual(fs.readdirSync(tmp), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a several-hundred-entry same-slug batch plans unique ordered ASCII targets", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-large-batch-"));
+  try {
+    const count = 300;
+    // Every stem is fully non-ASCII, so all 300 files share one slug target.
+    const entries = Array.from({ length: count }, (_, index) => {
+      const basename = `ノート${String.fromCharCode(0x4e00 + index)}`;
+      return fileEntry(`${basename}.txt`, ".", basename, ".txt");
+    });
+
+    const plan = buildRenamePlan(entries, tmp, process.platform, () => false);
+
+    const targets = plan.renames.map((rename) => rename.newPath);
+    const expected = Array.from({ length: count }, (_, index) =>
+      `non-ascii-file${index === 0 ? "" : `-${index + 1}`}.txt`
+    );
+    assert.equal(targets.length, count);
+    assert.deepEqual(targets, expected);
+    assert.equal(new Set(targets).size, count);
+    assert.equal(new Set(plan.renames.map((rename) => rename.oldPath)).size, count);
+    for (const target of targets) {
+      assert.match(target, /^[\x20-\x7E]+$/);
+    }
+
+    assert.deepEqual(plan.existingDestinations, []);
+    assert.equal(plan.conflicts.length, 1);
+    assert.equal(plan.conflicts[0].type, "slug_collision");
+    assert.equal(plan.conflicts[0].targetPath, "non-ascii-file.txt");
+    assert.equal(plan.conflicts[0].sourcePaths.length, count);
+
+    const report = formatRenamePlanReport(plan);
+    assert.ok(
+      report.includes(
+        `[slug collision] non-ascii-file.txt <- ${plan.conflicts[0].sourcePaths.join(", ")}`
+      ),
+      "the dry-run report should still list every colliding source"
+    );
+    assert.ok(report.includes(`non-ascii-file-${count}.txt`));
+    assert.match(report, /No filesystem changes made\./);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

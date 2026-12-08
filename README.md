@@ -124,6 +124,8 @@ Symlinks and other non-regular entries with non-ASCII names are reported in that
 
 If two files would collide after slug conversion, or if the first-choice destination already exists on disk, the conflict preview flags the risk before you run apply mode. The current behavior is to auto-suffix planned destinations (`-2`, `-3`, …) so the batch can proceed without manual renaming. Future collision-policy work may tune those suffix rules; for now, treat the preview as the source of truth and manually rename files first if the proposed suffixes are not what you want.
 
+The suffix search is bounded by one module constant (`MAX_SUFFIX_ATTEMPTS` in `lib/rename-plan.ts`). If that whole range is already taken — a directory of files whose stems all reduce to the same slug is the realistic case — planning fails before any rename, with an error that names the slug target, the highest suffix tried, how many suffixes were tried and how many source files share the target. Rename or move some of those files and retry; nothing is applied from a failed plan.
+
 **Execute file renames (if there is a file plan):**
 
 ```json
