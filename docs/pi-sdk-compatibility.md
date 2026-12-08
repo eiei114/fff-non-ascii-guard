@@ -104,12 +104,13 @@ dry-run.
 
 The committed report `docs/verification/pi-sdk-smoke.json` verifies the
 `1.8.0` wave: it is a curated full-evidence capture produced by
-`node scripts/pi-sdk-smoke.mjs --update-curated-report`, recorded on a `linux`
-host (cloud sandbox) when the pins moved to `1.8.0`. A `win32` re-capture of
-the same wave on the maintainer's Windows host is expected before merge; CI
-runs the same harness and `npm test` on pushes to `main` and on pull requests
-targeting `main` (Ubuntu and Windows), so the current wave stays verified on
-both platforms regardless of the curated capture's platform. Two guards cover
+`node scripts/pi-sdk-smoke.mjs --update-curated-report`, recorded on a `win32`
+host when the pins moved to `1.8.0`. It carries every case's observed
+assertions (`extension_load`, `happy_path`, `error_path`, `reload_cleanup` and
+`host_shell`), so the committed evidence is what an actual Pi 1.8.0 host
+returned, not just an exit code. CI runs the same harness and `npm test` on
+pushes to `main` and on pull requests targeting `main` (Ubuntu and Windows),
+so the wave is re-proven on both platforms. Two guards cover
 different things. `scripts/pi-sdk-smoke.mjs` fails unless both the
 `package.json` `devDependencies` pins and the installed SDK packages equal the
 `1.8.0` wave the harness expects, so a pin or an install that drifts from that
