@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-08
+
+### Changed
+
+- The `before_agent_start` system-prompt hint is now progressive inside one
+  session, so a workspace that stays blocked in the same way no longer pays
+  for the identical paragraph on every agent start. The first start with a
+  non-empty scan keeps the full hint (path counts, the guarded fff tool list,
+  and what has to happen before the gate clears); a later start with the same
+  blocking category (non-ASCII workspace root, directories only, or renamable
+  files) and the same total count appends one line instead:
+  `[pi-fff-non-ascii-guard] Still blocked: N non-ASCII path(s); <clause>. Do not retry blocked fff searches.`
+  A changed count or category restores the full hint, `session_start` resets
+  the memory, and a clean scan clears it, so a new session — or a block that
+  returns after a fix — always starts with the full text. The gate, the
+  startup notification, the tool descriptions and every block reason text are
+  unchanged.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
