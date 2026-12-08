@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,6 +20,9 @@ const { formatBlockedFffTools } = await import(
 const { invalidateNonAsciiCache } = await import(
   pathToFileURL(path.join(repoRoot, "lib", "scan-cache.ts")).href
 );
+const { hasNonAscii } = await import(
+  pathToFileURL(path.join(repoRoot, "lib", "non-ascii-scan.ts")).href
+);
 
 function loadHandlers() {
   const handlers = {};
@@ -35,8 +37,22 @@ function loadHandlers() {
 
 const handlers = loadHandlers();
 
+// `scanNonAsciiPaths` flags the workspace root itself when the cwd path is
+// non-ASCII, so a `mkdtempSync(tmpdir())` fixture would report [".", ...] on
+// machines whose temp directory is non-ASCII and break the exact counts these
+// tests assert. Build the fixtures under an ASCII-only scratch directory inside
+// the repo (`.tmp/` is git-ignored) and fail loudly instead of producing a
+// confusing assertion mismatch if that is not ASCII.
+const scratchRoot = path.join(repoRoot, ".tmp", "agent-start-hint-fixtures");
+
 function makeWorkspace() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "fff-guard-agent-start-"));
+  if (hasNonAscii(scratchRoot.split(path.sep).join("/"))) {
+    throw new Error(
+      `agent-start-hint fixtures require an ASCII-only path; ${scratchRoot} contains non-ASCII characters`
+    );
+  }
+  fs.mkdirSync(scratchRoot, { recursive: true });
+  return fs.mkdtempSync(path.join(scratchRoot, "pi-fff-agent-start-"));
 }
 
 function writeNonAsciiFiles(cwd, count) {
