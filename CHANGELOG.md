@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-09
+
+### Fixed
+
+- `sanitize_filenames` now bounds its numeric suffix search with one module
+  constant (`MAX_SUFFIX_ATTEMPTS` in `lib/rename-plan.ts`) instead of a bare
+  loop literal, and exhaustion fails with an actionable error instead of
+  `Could not disambiguate target path: <basePath>`. A directory of files whose
+  stems all reduce to the same ASCII slug is the realistic case: the plan now
+  names the slug target, the highest suffix tried, how many suffixes were
+  tried and how many source files share that target, so the fix is obvious
+  (rename or move some of those files, then retry). The error is still a plain
+  `Error` raised before any rename is planned, so apply never runs on a
+  partial plan. The collision preview, reserved Windows device names and
+  existing-destination handling are unchanged.
+
 ## [0.2.1] - 2026-12-08
 
 ### Changed

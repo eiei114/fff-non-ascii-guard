@@ -6,7 +6,7 @@
 >
 > **Constraints:** existing commands, tools, and main UX stay unless a compatibility fix is required. Secrets, publish, permissions, and production actions stay human-owned. Each seed is 30–90 minutes, independently verifiable, and carries a version-bump classification.
 
-Current package version: **0.2.1** — npm [`pi-fff-non-ascii-guard`](https://www.npmjs.com/package/pi-fff-non-ascii-guard). Prepared, not published. Merging does not release or publish; publication requires an explicit `release_authorized` dispatch into the protected `release` environment.
+Current package version: **0.2.2** — npm [`pi-fff-non-ascii-guard`](https://www.npmjs.com/package/pi-fff-non-ascii-guard). Prepared, not published. Merging does not release or publish; publication requires an explicit `release_authorized` dispatch into the protected `release` environment.
 
 ## What this extension does (shipped)
 
@@ -60,7 +60,7 @@ The smoke tests in `tests/` cover slug conversion, collision disambiguation, and
 - Rename targets that already exist on disk (already guarded; keep a regression test).
 - Dry-run previews for unique renames, slug collisions, and already-existing first-choice destinations (covered in 0.1.8).
 - Workspace-root (`cwd`) non-ASCII detection (already handled; keep a regression test).
-- Slug suffix exhaustion / very large collision batches.
+- Slug suffix exhaustion / very large collision batches (shipped in 0.2.2; keep a regression test): the suffix search is bounded by one module constant, exhaustion fails with an error naming the target, the highest suffix tried and the sharing file count, and tests cover both a stubbed full-range collision and a several-hundred-file same-slug batch.
 - Empty and deeply-nested non-ASCII directories (currently manual-rename only).
 
 ## Performance / speed roadmap
@@ -84,12 +84,12 @@ Suggested order: M1 (03, 04) → M2 (05) → M3 (06). 07 is a feature that needs
 
 ## pi-extension-template compliance checklist
 
-Status as of **0.2.1**. Baseline: [`pi-extension-template/Docs/pi-extension-oss-rules.md`](https://github.com/eiei114/pi-extension-template).
+Status as of **0.2.2**. Baseline: [`pi-extension-template/Docs/pi-extension-oss-rules.md`](https://github.com/eiei114/pi-extension-template).
 
 | Area | Status | Notes |
 |---|---|---|
 | README (minimal-docs policy, badges) | ✅ | Restructured in 0.1.2; the seven current badges cover CI, Publish, npm version, npm downloads, License, Pi Package, and npm Trusted Publishing, and the one-line pitch sits under them. |
-| CHANGELOG (Keep a Changelog) | ✅ | Maintained through 0.2.1. |
+| CHANGELOG (Keep a Changelog) | ✅ | Maintained through 0.2.2. |
 | LICENSE (MIT) | ✅ | Present. |
 | SECURITY.md | ✅ | Added in 0.1.6, linked from README. |
 | `package.json` minimum (`files`, `pi.extensions`, metadata) | ✅ | `files` ships README, ROADMAP, CHANGELOG, LICENSE, SECURITY, `extensions`, `lib`. |
