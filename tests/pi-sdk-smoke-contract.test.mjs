@@ -32,7 +32,7 @@ const blockedGrep = {
 
 test("smoke contract pins the frozen SDK and parses LF/CRLF JSON lines", () => {
   assert.equal(VERIFICATION_CONTRACT, "pi-sdk-behavior-v2");
-  assert.deepEqual(Object.values(SDK_VERSIONS), ["1.5.0", "1.5.0", "1.5.0", "1.5.0"]);
+  assert.deepEqual(Object.values(SDK_VERSIONS), ["1.8.0", "1.8.0", "1.8.0", "1.8.0"]);
   const response = { type: "response", command: "prompt", success: true };
   assert.deepEqual(parseJsonLines(`not-json\r\n${JSON.stringify(response)}\n\n`), [response]);
 });
