@@ -21,6 +21,7 @@ import {
   countNonAsciiByKind,
   filterNonAsciiDirectories,
   formatEntryList,
+  isFilesystemRoot,
   isRenamableFile,
   scanNonAsciiPaths,
   type NonAsciiEntry,
@@ -84,6 +85,13 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     lastHintState = null;
     invalidateNonAsciiCache();
+    // A filesystem root is never a checkout, so the walk cannot produce an
+    // actionable warning while the host waits for it synchronously before it
+    // answers any RPC: an ACP client whose `session/new` cwd is `/` times out
+    // (eiei114/pi-fff-non-ascii-guard#71). Skip the scan and its notification.
+    // The gate keeps its guarantee: `before_agent_start` and a gated fff
+    // `tool_call` in a root workspace still scan and still block.
+    if (isFilesystemRoot(ctx.cwd)) return;
     notifyNonAscii(ctx);
   });
 
