@@ -13,6 +13,7 @@ const {
   filterNonAsciiDirectories,
   filterNonAsciiFiles,
   hasNonAscii,
+  isFilesystemRoot,
   isRenamableFile,
   partitionNonAsciiEntries,
   scanNonAsciiPaths,
@@ -31,6 +32,37 @@ test("hasNonAscii detects multibyte characters", () => {
   assert.equal(hasNonAscii("hello.gs"), false);
   assert.equal(hasNonAscii("あり.gs"), true);
   assert.equal(hasNonAscii("wrapあり・nullなし"), true);
+});
+
+test("isFilesystemRoot folds case and separators for a win32 drive root", () => {
+  assert.equal(isFilesystemRoot("C:\\", "win32"), true);
+  assert.equal(isFilesystemRoot("c:\\", "win32"), true);
+  assert.equal(isFilesystemRoot("C:/", "win32"), true);
+  assert.equal(isFilesystemRoot("c:/", "win32"), true);
+  assert.equal(isFilesystemRoot("C:\\Users\\project", "win32"), false);
+  assert.equal(isFilesystemRoot("C:\\Users\\project\\", "win32"), false);
+});
+
+test("isFilesystemRoot recognises a win32 UNC share root only", () => {
+  assert.equal(isFilesystemRoot("\\\\server\\share", "win32"), true);
+  assert.equal(isFilesystemRoot("\\\\server\\share\\", "win32"), true);
+  assert.equal(isFilesystemRoot("\\\\server\\share\\vault", "win32"), false);
+});
+
+test("isFilesystemRoot accepts the POSIX root and rejects a normal directory", () => {
+  assert.equal(isFilesystemRoot("/", "posix"), true);
+  assert.equal(isFilesystemRoot("//", "posix"), true);
+  assert.equal(isFilesystemRoot("/home/user/project", "posix"), false);
+  assert.equal(isFilesystemRoot("/home/user/project/", "posix"), false);
+});
+
+// The extension calls the helper with the host platform and an absolute
+// `ctx.cwd`, so pin that path too: the repository root is never a filesystem
+// root, and the root it lives under always is.
+test("isFilesystemRoot answers for the host platform and real paths", () => {
+  const repoRoot = path.resolve(root, "..");
+  assert.equal(isFilesystemRoot(repoRoot), false);
+  assert.equal(isFilesystemRoot(path.parse(repoRoot).root), true);
 });
 
 test("toAsciiSlug converts mixed script basenames", () => {

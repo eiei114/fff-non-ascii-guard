@@ -32,7 +32,7 @@ This extension prevents the known crash by keeping scanned filenames ASCII-safe.
 
 ## Features
 
-- **Session-start scan** — automatically detects non-ASCII paths when a Pi session begins; the result is cached for a short window (5 s), so a manual rename is noticed without restarting the session
+- **Session-start scan** — automatically detects non-ASCII paths when a Pi session begins; the result is cached for a short window (5 s), so a manual rename is noticed without restarting the session. The scan is skipped when the working directory is a filesystem root (`/`, `C:\`), which is never a checkout
 - **fff tool gate** — blocks known tools (`grep`, `find_files`, and `fff_multi_grep`) and conservatively guards unknown `fff_*` tools while non-ASCII paths remain (prevents fff-core panic)
 - **Warning notification** — alerts the LLM when problematic paths are found
 - **`list_non_ascii_paths` tool** — list files and directories with non-ASCII path segments
@@ -74,6 +74,8 @@ While non-ASCII paths exist, Pi blocks known fff search tools and unknown `fff_*
 The system-prompt hint is progressive: the first agent start of a session appends the full paragraph (path counts, the guarded tool list, and what has to happen before the gate clears), and every later start appends only a one-line `Still blocked: N non-ASCII path(s); …` reminder while the count and the blocking category stay the same. A changed count or category, a clean scan, or a new session brings the full hint back.
 
 The scan result is cached for 5 seconds, so after a manual directory rename the gate re-scans and unblocks within that window — no session restart needed.
+
+The session-start scan is skipped entirely when the resolved working directory is a filesystem root (`/` on POSIX, `C:\` or a UNC share root on Windows): a root is never a checkout, so the walk cannot produce an actionable warning, and Pi waits for it synchronously before it can answer any request — an ACP client that starts a session with `/` as its working directory would otherwise stall ([issue #71](https://github.com/eiei114/pi-fff-non-ascii-guard/issues/71)). No warning is shown for such a session. This changes the startup path only: gated fff tool calls still scan and still block in a root workspace, the `before_agent_start` hint is unchanged, and `list_non_ascii_paths` / `sanitize_filenames` still scan when you call them.
 
 ## Usage summary
 

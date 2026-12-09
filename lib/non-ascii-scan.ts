@@ -13,6 +13,38 @@ export function toPosix(p: string): string {
   return p.split(path.sep).join("/");
 }
 
+/**
+ * Comparison key for the root check below: a trailing separator belongs to
+ * the root itself (`/`, `C:\`) instead of naming a component, and win32
+ * spells the same root `C:\` or `c:\`, so the comparison folds case there.
+ */
+function rootCompareKey(value: string, platform: string): string {
+  const trimmed = value.replace(/[/\\]+$/, "");
+  return platform === "win32" ? trimmed.toLowerCase() : trimmed;
+}
+
+/**
+ * True when `target` is a filesystem root: `/` on POSIX, `C:\` or a UNC
+ * share root on win32. A root is never a checkout, so a scan there cannot
+ * produce an actionable result (no rename clears a non-ASCII workspace
+ * root either), while the walk itself is unbounded synchronous work the
+ * host waits for before it can answer any RPC: an ACP `session/new` whose
+ * cwd is `/` times out. `platform` is injectable so the win32 spelling
+ * stays testable on any host, in the same style as `buildRenamePlan`.
+ */
+export function isFilesystemRoot(
+  target: string,
+  platform = process.platform
+): boolean {
+  // The platform-specific implementation, not `path`: a win32 spelling has
+  // to be recognised on a POSIX host, and a POSIX root must not be resolved
+  // against a win32 working directory.
+  const pathImpl = platform === "win32" ? path.win32 : path.posix;
+  const resolved = pathImpl.resolve(target);
+  const root = pathImpl.parse(resolved).root;
+  return rootCompareKey(resolved, platform) === rootCompareKey(root, platform);
+}
+
 export type NonAsciiKind = "file" | "directory";
 
 export interface NonAsciiEntry {
